@@ -1,0 +1,91 @@
+name: Build Index & Deploy Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: lean-us-law-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout snissn/lean-us-law-index
+        uses: actions/checkout@v4
+
+      - name: Setup Go 1.26
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.0"
+          cache-dependency-path: tools/go.sum
+
+      - name: Sparse-checkout lexifina/lean-us-law
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/lexifina/lean-us-law.git /tmp/lean-us-law-src
+          cd /tmp/lean-us-law-src
+          git sparse-checkout set --no-cone \
+            'results/faults.jsonl' \
+            'results/summary.json' \
+            'results/states/summary.csv' \
+            'results/states/*/faults.jsonl' \
+            'Godel/' \
+            'UsLaw/Kernel/'
+          echo "UPSTREAM_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Build treedb-index and treedb.wasm
+        working-directory: tools
+        run: |
+          mkdir -p /tmp/site/wasm /tmp/site/release
+          go build -o /tmp/treedb-index ./treedb-index
+          GOOS=js GOARCH=wasm go vet ./treedb-wasm
+          GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o /tmp/site/wasm/treedb.wasm ./treedb-wasm
+          GOROOT_DIR="$(go env GOROOT)"
+          if [ -f "${GOROOT_DIR}/lib/wasm/wasm_exec.js" ]; then
+            cp "${GOROOT_DIR}/lib/wasm/wasm_exec.js" /tmp/site/wasm/wasm_exec.js
+          else
+            cp "${GOROOT_DIR}/misc/wasm/wasm_exec.js" /tmp/site/wasm/wasm_exec.js
+          fi
+
+      - name: Build TreeDB index for lexifina/lean-us-law
+        run: |
+          /tmp/treedb-index build \
+            --repo /tmp/lean-us-law-src \
+            --out /tmp/site/release \
+            --commit "$UPSTREAM_SHA" \
+            --max-pack-mb 250
+          rm -f /tmp/site/release/formal-papers-treedb.tar.gz
+
+      - name: Stage web assets
+        run: |
+          cp -r web/* /tmp/site/
+          rm -rf /tmp/site/test /tmp/site/release/formal-papers-treedb.tar.gz
+          du -sh /tmp/site /tmp/site/release /tmp/site/wasm
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: /tmp/site
+
+  deploy-pages:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
