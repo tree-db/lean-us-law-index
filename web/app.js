@@ -83,6 +83,7 @@
     labFacets: $("lab-facets"),
     repoFacetGroup: $("repo-facet-group"),
     repoSelect: $("repo-select"),
+    stateSelect: $("state-select"),
     correctionsFacetGroup: $("corrections-facet-group"),
     toggleCorrections: $("toggle-corrections"),
     countCorrections: $("count-corrections"),
@@ -1316,6 +1317,10 @@
       }
       dom.repoSelect.value = state.repo || "";
     }
+    if (dom.stateSelect) {
+      const hasOption = Array.from(dom.stateSelect.options).some((o) => o.value === state.subarea);
+      dom.stateSelect.value = hasOption ? state.subarea : "";
+    }
     const corrCount = Number(state.manifest?.correction_count || 0);
     if (dom.correctionsFacetGroup && dom.toggleCorrections && dom.countCorrections) {
       dom.correctionsFacetGroup.hidden = corrCount === 0 && !state.correctionsOnly;
@@ -1428,7 +1433,7 @@
     }
     if (state.subarea) {
       pills.push({
-        label: `Subtopic: ${state.subarea}`,
+        label: `State / Title: ${state.subarea}`,
         clear: () => {
           state.subarea = "";
           syncUrlQuery();
@@ -4770,6 +4775,24 @@
       state.authorNorm = "";
       state.repo = dom.repoSelect.value || "";
       state.forceFeed = Boolean(state.repo);
+      syncUrlQuery();
+      updateWorkspaceView();
+      runSearch({ resetOffset: true });
+    });
+  }
+  if (dom.stateSelect) {
+    dom.stateSelect.addEventListener("change", () => {
+      state.authorNorm = "";
+      state.paperId = "";
+      state.activePaper = null;
+      const chosen = dom.stateSelect.value || "";
+      state.subarea = chosen;
+      if (chosen) {
+        state.lab = "State Law";
+        state.forceFeed = true;
+      } else if (state.lab === "State Law") {
+        state.lab = "";
+      }
       syncUrlQuery();
       updateWorkspaceView();
       runSearch({ resetOffset: true });
