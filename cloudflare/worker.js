@@ -1,4 +1,4 @@
-const ORIGIN = "https://snissn.github.io/lean-us-law-index";
+const ORIGIN = "https://tree-db.github.io/lean-us-law-index";
 
 export default {
   async fetch(request) {
