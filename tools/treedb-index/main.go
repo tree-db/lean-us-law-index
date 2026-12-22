@@ -41,7 +41,7 @@ func main() {
 
 func usage() {
 	fmt.Fprintln(os.Stderr, `Usage:
-  treedb-index build  --repo <dir> --out <dir> [--work-dir <dir>] [--commit <sha>] [--max-pack-mb 95]
+  treedb-index build  --repo <dir> --out <dir> [--config <file>] [--work-dir <dir>] [--commit <sha>] [--max-pack-mb 95]
   treedb-index verify --pack <tar.gz> [--max-pack-mb 95]
   treedb-index query  --pack <tar.gz> [--q <query>] [--area <area>] [--kind <kind>] [--mega] [--carriers] [--sort relevance|name|area] [--limit 25]`)
 }
@@ -50,6 +50,7 @@ func runBuild(args []string) error {
 	fs := flag.NewFlagSet("build", flag.ContinueOnError)
 	repoDir := fs.String("repo", ".", "path to single formal-papers repository root")
 	sourcesJSON := fs.String("sources-json", "", "path to JSON array of multi-repo SourceSpec entries")
+	configPath := fs.String("config", "", "optional path to search.config.json (objsearch.SearchConfig or web envelope)")
 	outDir := fs.String("out", "", "output directory for formal-papers-treedb.tar.gz, manifest.json, SHA256SUMS")
 	workDir := fs.String("work-dir", "", "optional scratch work directory for TreeDB (defaults to temp dir)")
 	commitSHA := fs.String("commit", "", "git commit SHA to stamp in manifest")
@@ -65,6 +66,11 @@ func runBuild(args []string) error {
 	}
 	if *noPack && *workDir == "" {
 		return errors.New("--work-dir is required when --no-pack is set")
+	}
+	if *configPath != "" {
+		if _, err := searchdb.LoadSearchConfig(*configPath); err != nil {
+			return err
+		}
 	}
 
 	scratch := *workDir
