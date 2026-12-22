@@ -2,12 +2,236 @@
 "use strict";
 
 (() => {
-  const STORE_NAME = "formal-papers-v1";
+  const DEFAULT_SEARCH_CONFIG = {
+    schemaVersion: 1,
+    id: "lean-us-law",
+    storeName: "formal-papers-v1",
+    branding: {
+      title: "US Law in Lean 4 Atlas \u2014 Powered by TreeDB WASM",
+      shortName: "US Law",
+      ariaLabel: "US Law in Lean 4 Atlas home",
+      poweredBy: "TreeDB",
+      description: "Instant zero-server search across US federal and state law faults, G\u00f6del's constitutional loophole, and Lean 4 formalizations from lexifina/lean-us-law, powered by TreeDB WASM + OPFS."
+    },
+    urls: {
+      site: "https://law.treedb.dev",
+      parent: "https://treedb.dev",
+      repo: "https://github.com/lexifina/lean-us-law",
+      releaseTag: "https://github.com/snissn/lean-us-law-index/releases/tag/treedb-index-latest",
+      releaseApi: "https://api.github.com/repos/snissn/lean-us-law-index/releases/tags/treedb-index-latest",
+      manifest: "./release/v1/manifest.json",
+      skill: "https://law.treedb.dev/SKILL.md"
+    },
+    facets: {
+      searchMode: "Search mode",
+      lab: "Jurisdiction / Corpus",
+      repo: "Repository",
+      corrections: "Verification & Highlights",
+      area: "Fault families",
+      author: "Top authors",
+      kind: "Fault kind / decl",
+      sort: "Sort order"
+    },
+    tabs: {
+      areas: "Fault Families",
+      authors: "Authors",
+      repos: "Corpora",
+      corrections: "Logic & Featured",
+      search: "Search All",
+      dirAreas: "Fault Families",
+      dirRepos: "Corpora",
+      dirAuthors: "Authors & Graph",
+      dirCorrections: "Logic & Featured"
+    },
+    emptyState: {
+      title: "No matching declarations",
+      description: "Try broadening your query, removing a facet filter, or searching by short symbol name.",
+      actionLabel: "Clear search & filters"
+    },
+    plugins: []
+  };
+
+  let searchConfig = DEFAULT_SEARCH_CONFIG;
+  let searchConfigReady = false;
+
+  function isPluginEnabled(name, cfg = searchConfig) {
+    if (!cfg || !name) return false;
+    if (Array.isArray(cfg.plugins)) return cfg.plugins.includes(name);
+    return cfg.plugin === name;
+  }
+
+  function mergeSearchConfig(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return DEFAULT_SEARCH_CONFIG;
+    let plugins;
+    if (Array.isArray(raw.plugins)) {
+      plugins = raw.plugins.filter(p => typeof p === "string" && p);
+    } else if (typeof raw.plugin === "string" && raw.plugin) {
+      plugins = [raw.plugin];
+    } else {
+      plugins = DEFAULT_SEARCH_CONFIG.plugins.slice();
+    }
+    const rawUrls = raw.urls && typeof raw.urls === "object" && !Array.isArray(raw.urls) ? raw.urls : null;
+    const urls = Object.assign({}, DEFAULT_SEARCH_CONFIG.urls, rawUrls);
+    if (rawUrls && Object.prototype.hasOwnProperty.call(rawUrls, "manifest")) {
+      const candidate = rawUrls.manifest;
+      let valid = false;
+      if (typeof candidate === "string" && candidate.trim().length > 0) {
+        try {
+          const base = typeof window !== "undefined" && window.location && window.location.href
+            ? window.location.href
+            : "http://localhost/";
+          new URL(candidate, base);
+          valid = true;
+        } catch (_) {
+          valid = false;
+        }
+      }
+      if (!valid) {
+        urls.manifest = DEFAULT_SEARCH_CONFIG.urls.manifest;
+      }
+    }
+    return {
+      schemaVersion: typeof raw.schemaVersion === "number" ? raw.schemaVersion : DEFAULT_SEARCH_CONFIG.schemaVersion,
+      id: typeof raw.id === "string" && raw.id ? raw.id : DEFAULT_SEARCH_CONFIG.id,
+      storeName: typeof raw.storeName === "string" && raw.storeName ? raw.storeName : DEFAULT_SEARCH_CONFIG.storeName,
+      branding: Object.assign({}, DEFAULT_SEARCH_CONFIG.branding, raw.branding && typeof raw.branding === "object" && !Array.isArray(raw.branding) ? raw.branding : null),
+      urls,
+      facets: Object.assign({}, DEFAULT_SEARCH_CONFIG.facets, raw.facets && typeof raw.facets === "object" && !Array.isArray(raw.facets) ? raw.facets : null),
+      tabs: Object.assign({}, DEFAULT_SEARCH_CONFIG.tabs, raw.tabs && typeof raw.tabs === "object" && !Array.isArray(raw.tabs) ? raw.tabs : null),
+      emptyState: Object.assign({}, DEFAULT_SEARCH_CONFIG.emptyState, raw.emptyState && typeof raw.emptyState === "object" && !Array.isArray(raw.emptyState) ? raw.emptyState : null),
+      plugins
+    };
+  }
+
+  function resolveManifestUrl(manifestUrl = searchConfig.urls.manifest, baseHref = window.location.href) {
+    return new URL(manifestUrl, baseHref).href;
+  }
+
+  function applySearchConfig(cfg) {
+    searchConfig = mergeSearchConfig(cfg);
+    if (typeof document === "undefined") return searchConfig;
+
+    if (searchConfig.branding.title) {
+      document.title = searchConfig.branding.title;
+    }
+    const metaDesc = typeof document.querySelector === "function"
+      ? document.querySelector('meta[name="description"]')
+      : null;
+    if (metaDesc && searchConfig.branding.description) {
+      metaDesc.setAttribute("content", searchConfig.branding.description);
+    }
+
+    const brandReset = document.getElementById("brand-reset");
+    if (brandReset) {
+      if (searchConfig.branding.shortName) brandReset.textContent = searchConfig.branding.shortName;
+      if (searchConfig.branding.ariaLabel) brandReset.setAttribute("aria-label", searchConfig.branding.ariaLabel);
+    }
+
+    const headerRepoLink = document.getElementById("header-repo-link");
+    if (headerRepoLink && searchConfig.urls.repo) {
+      headerRepoLink.href = searchConfig.urls.repo;
+    }
+
+    const headerReleaseLink = document.getElementById("header-release-link");
+    if (headerReleaseLink && searchConfig.urls.releaseTag) {
+      headerReleaseLink.href = searchConfig.urls.releaseTag;
+    }
+
+    const headerParentLink = document.getElementById("header-parent-link");
+    if (headerParentLink && searchConfig.urls.parent) {
+      headerParentLink.href = searchConfig.urls.parent;
+    }
+
+    if (searchConfig.urls.skill) {
+      const skillLink = (typeof document.querySelector === "function"
+        ? document.querySelector('a[href="./SKILL.md"]')
+        : null) || document.getElementById("skill-link");
+      if (skillLink) {
+        skillLink.href = searchConfig.urls.skill;
+      }
+      const copySkillBtn = document.getElementById("copy-skill-btn");
+      if (copySkillBtn && copySkillBtn.dataset) {
+        copySkillBtn.dataset.skillUrl = searchConfig.urls.skill;
+      }
+    }
+
+    if (searchConfig.tabs) {
+      const tabEls = [
+        ["ws-nav-areas", searchConfig.tabs.areas],
+        ["ws-nav-authors", searchConfig.tabs.authors],
+        ["ws-nav-repos", searchConfig.tabs.repos],
+        ["ws-nav-corrections", searchConfig.tabs.corrections],
+        ["ws-nav-search", searchConfig.tabs.search],
+        ["dir-label-areas", searchConfig.tabs.dirAreas],
+        ["dir-label-repos", searchConfig.tabs.dirRepos],
+        ["dir-label-authors", searchConfig.tabs.dirAuthors],
+        ["dir-label-corrections", searchConfig.tabs.dirCorrections],
+      ];
+      for (const [id, label] of tabEls) {
+        if (!label) continue;
+        const el = document.getElementById(id);
+        if (el) el.textContent = label;
+      }
+    }
+
+    if (searchConfig.emptyState) {
+      const emptyTitle = document.getElementById("empty-state-title");
+      if (emptyTitle && searchConfig.emptyState.title) emptyTitle.textContent = searchConfig.emptyState.title;
+      const emptyDesc = document.getElementById("empty-state-desc");
+      if (emptyDesc && searchConfig.emptyState.description) emptyDesc.textContent = searchConfig.emptyState.description;
+      const emptyBtn = document.getElementById("empty-clear-btn");
+      if (emptyBtn && searchConfig.emptyState.actionLabel) emptyBtn.textContent = searchConfig.emptyState.actionLabel;
+    }
+
+    if (typeof document.querySelector === "function") {
+      const facetSelectors = [
+        ["#semantic-facet-group .facet-group-label", searchConfig.facets.searchMode],
+        ["#lab-facet-group .facet-group-label", searchConfig.facets.lab],
+        ["#repo-facet-group .facet-group-label", searchConfig.facets.repo],
+        ["#corrections-facet-group .facet-group-label", searchConfig.facets.corrections],
+        ["#author-facet-group .facet-group-label", searchConfig.facets.author],
+        ['label[for="sort-select"]', searchConfig.facets.sort],
+      ];
+      for (const [selector, label] of facetSelectors) {
+        if (!label) continue;
+        const el = document.querySelector(selector);
+        if (el) el.textContent = label;
+      }
+
+      const areaEl = document.getElementById("area-facets")?.closest?.(".facet-group")?.querySelector?.(".facet-group-label");
+      if (areaEl && searchConfig.facets.area) areaEl.textContent = searchConfig.facets.area;
+      const kindEl = document.getElementById("kind-facets")?.closest?.(".facet-group")?.querySelector?.(".facet-group-label");
+      if (kindEl && searchConfig.facets.kind) kindEl.textContent = searchConfig.facets.kind;
+    }
+
+    return searchConfig;
+  }
+
+  async function loadSearchConfig(url = "./search.config.json", { timeoutMs = 1500 } = {}) {
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller && timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      const init = controller ? { cache: "no-cache", signal: controller.signal } : { cache: "no-cache" };
+      const resp = await fetch(url, init);
+      if (!resp || !resp.ok) return DEFAULT_SEARCH_CONFIG;
+      const data = await resp.json();
+      searchConfig = mergeSearchConfig(data);
+      return searchConfig;
+    } catch (_) {
+      return DEFAULT_SEARCH_CONFIG;
+    } finally {
+      if (timer !== null) clearTimeout(timer);
+    }
+  }
+
+  if (typeof window !== "undefined") {
+    window.loadSearchConfig = loadSearchConfig;
+    window.applySearchConfig = applySearchConfig;
+    window.resolveManifestUrl = resolveManifestUrl;
+    window.isPluginEnabled = isPluginEnabled;
+  }
+
   const DEFAULT_PACK_URL = "./release/formal-papers-treedb.tar.gz";
-  const MANIFEST_URL = "./release/manifest.json";
-  const GITHUB_REPO_URL = "https://github.com/snissn/lean-us-law-index";
-  const GITHUB_RELEASE_TAG_URL = `${GITHUB_REPO_URL}/releases/tag/treedb-index-latest`;
-  const GITHUB_RELEASE_API = "https://api.github.com/repos/snissn/formal-papers/releases/tags/treedb-index-latest";
   const PAGE_SIZE = 25;
   const SOURCE_CONTEXT_LINES = 25;
   const MAX_SOURCE_CACHE = 25;
@@ -811,10 +1035,11 @@
   async function loadPrimaryManifest() {
     const params = new URLSearchParams(window.location.search);
     const packOverride = params.get("pack");
-    const resp = await fetch(MANIFEST_URL, { cache: "no-cache" });
+    const manifestUrl = resolveManifestUrl(searchConfig.urls.manifest, window.location.href);
+    const resp = await fetch(manifestUrl, { cache: "no-cache" });
     if (!resp.ok) {
       throw Object.assign(
-        new Error(`Failed to fetch ${MANIFEST_URL} (HTTP ${resp.status}). Make sure the index pack has been built and published.`),
+        new Error(`Failed to fetch ${manifestUrl} (HTTP ${resp.status}). Make sure the index pack has been built and published.`),
         { code: "MANIFEST_ERROR" }
       );
     }
@@ -846,7 +1071,7 @@
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4000);
     try {
-      const resp = await fetch(GITHUB_RELEASE_API, {
+      const resp = await fetch(searchConfig.urls.releaseApi, {
         headers: { Accept: "application/vnd.github+json" },
         signal: controller.signal
       });
@@ -881,8 +1106,9 @@
 
     const commit = manifest.commit_sha || "";
     dom.statCommit.textContent = shortSha(commit);
-    dom.statCommit.href = commit ? `${GITHUB_REPO_URL}/commit/${commit}` : GITHUB_REPO_URL;
-    dom.statRelease.href = state.releaseInfo?.html_url || GITHUB_RELEASE_TAG_URL;
+    const repoUrl = searchConfig.urls.repo || DEFAULT_SEARCH_CONFIG.urls.repo;
+    dom.statCommit.href = commit ? `${repoUrl}/commit/${commit}` : repoUrl;
+    dom.statRelease.href = state.releaseInfo?.html_url || searchConfig.urls.releaseTag;
 
     dom.hydrationPanel.hidden = true;
     dom.statTray.hidden = false;
@@ -926,8 +1152,8 @@
       } = await loadPrimaryManifest();
       const hydrateRes = await rpc({
         op: "hydrate",
-        store: STORE_NAME,
-        manifestUrl: new URL(MANIFEST_URL, window.location.href).href,
+        store: searchConfig.storeName,
+        manifestUrl: resolveManifestUrl(searchConfig.urls.manifest, window.location.href),
         packUrl,
         sha256,
         forceFullPack,
@@ -2570,7 +2796,7 @@
       return String(a.name || "").localeCompare(String(b.name || ""));
     });
 
-    if (dom.paperRoomGraphSection && dom.paperRoomGraphContainer && window.ProofBlueprintGraph) {
+    if (dom.paperRoomGraphSection && dom.paperRoomGraphContainer && isPluginEnabled("lean-proof-graph") && window.ProofBlueprintGraph) {
       let pGraph = null;
       if (paperGraph && typeof window.ProofBlueprintGraph.fromPrecomputedPaperGraph === "function") {
         pGraph = window.ProofBlueprintGraph.fromPrecomputedPaperGraph(paperGraph, sorted);
@@ -2895,7 +3121,7 @@
       ? hit.url
       : hit.file
         ? `https://github.com/${hit.repo || "lexifina/lean-us-law"}/blob/${hit.repo ? "main" : commit}/${hit.file}${hit.line ? `#L${hit.line}` : ""}`
-        : GITHUB_REPO_URL;
+        : searchConfig.urls.repo;
     dom.declRoomGithubLink.hidden = false;
     dom.declRoomGithubLink.href = ghUrl;
     dom.declRoomGithubLink.textContent = hit.kind === "manuscript" && /\.pdf$/i.test(ghUrl) ? "Open PDF \u2197" : "View on GitHub \u2197";
@@ -2974,7 +3200,7 @@
     let cachedSourceText = null;
     let cachedSiblings = Array.isArray(preloadedSiblings) ? preloadedSiblings : null;
     const tryRenderProofGraph = () => {
-      if (seq !== inspectSeq || !dom.declRoomGraphSection || !dom.declRoomGraphContainer || !window.ProofBlueprintGraph) return;
+      if (seq !== inspectSeq || !dom.declRoomGraphSection || !dom.declRoomGraphContainer || !isPluginEnabled("lean-proof-graph") || !window.ProofBlueprintGraph) return;
       if (!Array.isArray(cachedSiblings) || cachedSiblings.length < 2) return;
       const graph = window.ProofBlueprintGraph.extractModuleProofGraph(cachedSourceText, cachedSiblings, hit);
       if (graph && Array.isArray(graph.edges) && graph.edges.length > 0 && graph.nodes.length >= 2) {
@@ -3964,11 +4190,12 @@
   });
 
   dom.resyncBtn.addEventListener("click", async () => {
+    if (!searchConfigReady) return;
     closeDeclRoom();
     closeOpfsInspector();
     state.rangeEvents = [];
     try {
-      await rpc({ op: "clearCache", store: STORE_NAME }).catch(() => {});
+      await rpc({ op: "clearCache", store: searchConfig.storeName }).catch(() => {});
     } catch (_) {}
     await hydrateAndBoot({ force: true });
   });
@@ -3996,7 +4223,7 @@
     state.cacheStatus = null;
     updateOpfsTriggerMeter();
     try {
-      await rpc({ op: "clearCache", store: STORE_NAME }).catch(() => {});
+      await rpc({ op: "clearCache", store: searchConfig.storeName }).catch(() => {});
     } catch (_) {}
     await hydrateAndBoot({ force: true });
   });
@@ -4015,7 +4242,7 @@
 
   dom.errorClearBtn.addEventListener("click", async () => {
     try {
-      await rpc({ op: "clearCache", store: STORE_NAME });
+      await rpc({ op: "clearCache", store: searchConfig.storeName });
     } catch (_) {
       resetWorker();
     }
@@ -4887,7 +5114,7 @@
     if (!state.ready || state.hydrating) return;
     if (!lastHiddenAt || Date.now() - lastHiddenAt < 180000) return;
     lastHiddenAt = 0;
-    fetch(MANIFEST_URL, { cache: "no-store" })
+    fetch(resolveManifestUrl(searchConfig.urls.manifest, window.location.href), { cache: "no-store" })
       .then(r => (r.ok ? r.json() : null))
       .then(fresh => {
         if (!fresh || !state.manifest || state.hydrating) return;
@@ -4910,6 +5137,14 @@
     }
   });
 
+  async function startApp() {
+    if (dom.resyncBtn) dom.resyncBtn.disabled = true;
+    const cfg = await loadSearchConfig();
+    applySearchConfig(cfg);
+    searchConfigReady = true;
+    await hydrateAndBoot({ force: false });
+  }
+
   syncWorkspaceNavActive();
-  hydrateAndBoot({ force: false });
+  startApp();
 })();

@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "lean-us-law",
+  "storeName": "formal-papers-v1",
+  "branding": {
+    "title": "US Law in Lean 4 Atlas — Powered by TreeDB WASM",
+    "shortName": "US Law",
+    "ariaLabel": "US Law in Lean 4 Atlas home",
+    "poweredBy": "TreeDB",
+    "description": "Instant zero-server search across US federal and state law faults, Gödel's constitutional loophole, and Lean 4 formalizations from lexifina/lean-us-law, powered by TreeDB WASM + OPFS."
+  },
+  "urls": {
+    "site": "https://law.treedb.dev",
+    "parent": "https://treedb.dev",
+    "repo": "https://github.com/lexifina/lean-us-law",
+    "releaseTag": "https://github.com/snissn/lean-us-law-index/releases/tag/treedb-index-latest",
+    "releaseApi": "https://api.github.com/repos/snissn/lean-us-law-index/releases/tags/treedb-index-latest",
+    "manifest": "./release/v1/manifest.json",
+    "skill": "https://law.treedb.dev/SKILL.md"
+  },
+  "facets": {
+    "searchMode": "Search mode",
+    "lab": "Jurisdiction / Corpus",
+    "repo": "Repository",
+    "corrections": "Verification & Highlights",
+    "area": "Fault families",
+    "author": "Top authors",
+    "kind": "Fault kind / decl",
+    "sort": "Sort order"
+  },
+  "tabs": {
+    "areas": "Fault Families",
+    "authors": "Authors",
+    "repos": "Corpora",
+    "corrections": "Logic & Featured",
+    "search": "Search All",
+    "dirAreas": "Fault Families",
+    "dirRepos": "Corpora",
+    "dirAuthors": "Authors & Graph",
+    "dirCorrections": "Logic & Featured"
+  },
+  "emptyState": {
+    "title": "No matching declarations",
+    "description": "Try broadening your query, removing a facet filter, or searching by short symbol name.",
+    "actionLabel": "Clear search & filters"
+  },
+  "plugins": []
+}
